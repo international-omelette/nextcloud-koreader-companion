@@ -67,6 +67,22 @@ class IndexLibraryCommand extends Command {
             return Command::SUCCESS;
         }
 
+        if ($input->getOption('status')) {
+            foreach ($userIds as $uid) {
+                $counts = $this->bookService->getIndexingStatus($uid);
+                $output->writeln(sprintf(
+                    '  %s: total %d (ok %d, pending %d, processing %d, failed %d)',
+                    $uid,
+                    $counts['total'],
+                    $counts['ok'],
+                    $counts['pending'],
+                    $counts['processing'],
+                    $counts['failed']
+                ));
+            }
+            return Command::SUCCESS;
+        }
+
         $progress = new ProgressBar($output, count($userIds));
         $progress->setFormat('verbose');
         $progress->start();
@@ -79,7 +95,7 @@ class IndexLibraryCommand extends Command {
             $totalAttempted += $stats['attempted'];
             $totalOrphans += $stats['orphans'];
 
-            if ($output->isVerbose() || $input->getOption('status')) {
+            if ($output->isVerbose()) {
                 $output->writeln('');
                 $output->writeln(sprintf(
                     '  %s: visited %d, indexed %d, orphaned %d, complete %s',

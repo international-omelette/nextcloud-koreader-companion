@@ -681,7 +681,7 @@ function createBookRow(book) {
 
         let statusBadge = '';
         if (book.status === 'failed') {
-            const failedAt = book.failed_at ? `, last tried ${book.failed_at}` : '';
+            const failedAt = book.failed_at ? `, last tried ${escapeHtml(book.failed_at)}` : '';
             statusBadge = `<span class="status-badge status-failed" title="Metadata extraction failed${failedAt}">!</span>`;
         }
 

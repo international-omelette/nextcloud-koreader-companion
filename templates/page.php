@@ -95,6 +95,10 @@ $userTimezone = $_['user_timezone'] ?? date_default_timezone_get();
                                         <td class="book-title-cell">
                                             <div class="book-title-wrapper">
                                                 <span class="book-title" title="<?php p($book['title']); ?>"><?php p($book['title']); ?></span>
+                                                <?php if (($book['status'] ?? 'ok') === 'failed'): ?>
+                                                    <?php $failedTitle = 'Metadata extraction failed' . (!empty($book['failed_at']) ? ', last tried ' . $book['failed_at'] : ''); ?>
+                                                    <span class="status-badge status-failed" title="<?php p($failedTitle); ?>">!</span>
+                                                <?php endif; ?>
                                                 <?php if ($book['format'] === 'cbr' && (!empty($book['series']) || !empty($book['issue']))): ?>
                                                     <div class="comic-info">
                                                         <?php if (!empty($book['series'])): ?>
@@ -404,9 +408,9 @@ $userTimezone = $_['user_timezone'] ?? date_default_timezone_get();
                 <div class="setting-row">
                     <label><?php p($l->t('Password:')); ?></label>
                     <div class="info-display">
-                        <span class="info-text"><?php p($l->t('Use your Nextcloud password')); ?></span>
+                        <span class="info-text"><?php p($l->t('Use your Nextcloud password or an App Password')); ?></span>
                     </div>
-                    <small class="form-help"><?php p($l->t('Same password you use to log into Nextcloud')); ?></small>
+                    <small class="form-help"><?php p($l->t('Same password you use to log into Nextcloud or an Application Password.')); ?></small>
                 </div>
             </div>
             
@@ -418,7 +422,7 @@ $userTimezone = $_['user_timezone'] ?? date_default_timezone_get();
                     <ol>
                         <li><?php p($l->t('Add a new OPDS catalog in your reading app')); ?></li>
                         <li><?php p($l->t('Use the OPDS URL from above')); ?></li>
-                        <li><?php p($l->t('Enter your Nextcloud username and password')); ?></li>
+                        <li><?php p($l->t('Enter your Nextcloud username and (app) password')); ?></li>
                     </ol>
                 </div>
             </div>

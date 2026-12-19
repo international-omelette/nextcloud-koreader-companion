@@ -310,6 +310,30 @@ class BookService {
         return $stats;
     }
 
+    /**
+     * Return counts of indexed rows per status for a user (read-only).
+     */
+    public function getIndexingStatus(string $userId): array {
+        $counts = ['ok' => 0, 'pending' => 0, 'processing' => 0, 'failed' => 0, 'total' => 0];
+        $qb = $this->db->getQueryBuilder();
+        $result = $qb->select('status', $qb->func()->count('*', 'cnt'))
+            ->from('koreader_metadata')
+            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+            ->groupBy('status')
+            ->executeQuery();
+
+        while ($row = $result->fetch()) {
+            $status = (string)$row['status'];
+            $count = (int)$row['cnt'];
+            if (array_key_exists($status, $counts)) {
+                $counts[$status] = $count;
+            }
+            $counts['total'] += $count;
+        }
+        $result->closeCursor();
+        return $counts;
+    }
+
     private function collectEbookFiles(Node $folder): \Generator {
         foreach ($folder->getDirectoryListing() as $node) {
             if ($node->getType() === \OCP\Files\FileInfo::TYPE_FOLDER) {
