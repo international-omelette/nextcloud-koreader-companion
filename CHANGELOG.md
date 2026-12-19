@@ -5,15 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.3.0] - 2026-10-19
+## [1.3.0] - 2026-12-19
 
 ### Added
 - Background indexing: file events queue an `IndexFileJob`; an hourly reconciler indexes files that arrive without events (`occ files:scan`, external storage, upgrades) in bounded batches
-- `occ koreader:index [user]` command to index or rebuild a library on demand
+- `occ koreader:index [user]` command to index or rebuild a library on demand (with `--status` summary)
 - Indexing status per book (`pending`, `processing`, `ok`, `failed`); the web UI marks books whose metadata could not be extracted
-- Migration `Version0007` adds `status`, `attempts` and `failed_at` to `koreader_metadata`
+- Migration `Version0006` drops obsolete indexes and the dormant `koreader_file_tracking` table on existing installations; migration `Version0007` adds `status`, `attempts` and `failed_at` to `koreader_metadata`
 
 ### Changed
+- Declared Nextcloud 30-34 compatibility
 - Web UI, OPDS (including download and thumbnail), KOReader sync and batch rename only read from the database; no request scans the library or parses files
 - KOReader sync no longer scans the library for unknown documents; it queues a reconcile at most once per 10 minutes per user
 - Clearing the library or changing the folder rebuilds the metadata in the background
@@ -21,21 +22,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - A malformed PDF that exhausted PHP memory could lock a user out of the app on every page load (#2). Files that fail 3 times are now marked `failed` and skipped until they change
-
-## [1.2.5] - 2025-11-16 (unreleased)
-
-### Fixed
-- Nextcloud 34 compatibility: replaced removed legacy `\OC::$server` getters (`getConfig`, `getURLGenerator`, `getUserSession`, `getLogger`) with the `\OCP\Server::get()` service container
+- Nextcloud 34 compatibility: replaced removed legacy `\OC::$server` getters (`getConfig`, `getURLGenerator`, `getUserSession`, `getLogger`) with the `\OCP\Server::get()` service container (#11)
+- Web UI on Nextcloud 33/34, where core no longer ships jQuery globally: the app bundles jQuery 3.7.1 and loads it only on NC 33+ (#11)
 - OPDS throttling: catch `\OCP\Security\Bruteforce\MaxDelayReached`; previously it went uncaught and returned a 500
-- Web UI on Nextcloud 33/34, where core no longer ships jQuery globally: the app bundles jQuery 3.7.1 and loads it only on NC 33+ (`koreader.js` depends on it; `upload.js` does not)
-- Database install failure on MySQL (SQLSTATE 42000 / error 1071): removed the two `VARCHAR(4000)` indexes (`koreader_metadata.meta_path_idx`, `koreader_file_tracking.tracking_path_idx`) that exceeded the 3072-byte InnoDB key limit, and removed duplicate indexes
-- New migration `Version0006` drops the obsolete indexes and the dormant `koreader_file_tracking` table on existing installations (Version0005 only dropped it with the default `oc_` prefix)
+- Database install failure on MySQL (SQLSTATE 42000 / error 1071): removed the oversized `VARCHAR(4000)` `file_path` indexes and duplicate indexes (#9)
 - Folder type guard in `BookService` was a no-op due to operator precedence (`!$x === ...`)
 - Use `QueryBuilder::getLastInsertId()` for prefix-safe last-insert id retrieval
-- PHP 8.4 deprecation: explicit nullable type on `BookService::ensureFileInDatabase($existingMetadata)`
-
-### Changed
-- Declared Nextcloud 30-34 compatibility
+- PHP 8.4 deprecation: explicit nullable type on `BookService` method parameters
 
 ## [1.2.4] - 2025-11-15
 
