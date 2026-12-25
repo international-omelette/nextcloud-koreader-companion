@@ -5,6 +5,7 @@ appstore_dir=$(build_dir)/artifacts/appstore
 source_dir=$(build_dir)/artifacts/source
 temp_dir=/tmp/$(app_name)-build
 sign_dir=$(build_dir)/sign
+verify_dir=$(build_dir)/verify
 
 # Clean build artifacts
 clean:
@@ -30,8 +31,8 @@ appstore: clean
 	test -f CHANGELOG.md && cp CHANGELOG.md "$(source_dir)/$(app_name)/" || true
 	test -f LICENSE && cp LICENSE "$(source_dir)/$(app_name)/" || true
 
-	# Install production dependencies outside the git tree for reproducible installed.php
-	composer --working-dir="$(source_dir)/$(app_name)" install --no-dev --no-interaction
+	# Hide the repository from Composer: it writes the git commit into installed.php, which breaks signature.json
+	GIT_CEILING_DIRECTORIES="$(build_dir)" composer --working-dir="$(source_dir)/$(app_name)" install --no-dev --no-interaction
 	rm -f "$(source_dir)/$(app_name)/composer.json" "$(source_dir)/$(app_name)/composer.lock"
 	
 	# Create tarball for app store
@@ -41,6 +42,13 @@ appstore: clean
 	rm -rf "$(source_dir)"
 	
 	@echo "Tarball created at: $(appstore_dir)/$(app_name).tar.gz"
+
+# Check the built tarball against appinfo/signature.json
+verify:
+	rm -rf "$(verify_dir)"
+	mkdir -p "$(verify_dir)"
+	tar -xzf "$(appstore_dir)/$(app_name).tar.gz" -C "$(verify_dir)"
+	php test_scripts/verify_signature.php "$(verify_dir)/$(app_name)"
 
 # Sign the app (for local development)
 sign:
@@ -59,4 +67,4 @@ sign:
 # Build for release (equivalent to appstore target)
 release: appstore
 
-.PHONY: clean install appstore sign release
+.PHONY: clean install appstore verify sign release

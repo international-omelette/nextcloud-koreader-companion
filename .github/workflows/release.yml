@@ -21,9 +21,13 @@ jobs:
         with:
           php-version: '8.1'
           extensions: zip
+          tools: composer:2.11.4
       
       - name: Build app tarball
         run: make appstore
+      
+      - name: Verify tarball against signature
+        run: make verify
       
       - name: Upload to GitHub release
         uses: svenstaro/upload-release-action@7027b7670c56b9473901daad1fb8a09ab534688e # v2.9.0
