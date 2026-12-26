@@ -10,6 +10,7 @@
 #   C3 a `processing` row at the cap recovers when the file mtime is newer
 #   D  clearing metadata is rebuilt by the reconciler
 #   E  a garbage PDF does not break indexing or the OPDS feed
+#   F  deleting a book removes its metadata, hash mappings and sync progress
 #
 # Usage: ./test_scripts/test_indexing.sh [--root DIR] [--base-url URL]
 #
@@ -196,6 +197,28 @@ if [[ "$opds_status" == "200" ]] && grep -q "index-e" /tmp/index_e_opds.xml; the
 else
     fail "E: OPDS feed still loads and lists the garbage PDF" "status=$opds_status"
 fi
+
+# ---------------------------------------------------------------------------
+# F: deleting a book cleans up all of its records
+# ---------------------------------------------------------------------------
+make_epub "$BOOKS_DIR/index-f.epub" "Index F"
+occ files:scan "$USERNAME"
+index
+fid=$(metaid_for index-f.epub)
+fhash=$(sql "SELECT document_hash FROM {prefix}koreader_hash_mapping WHERE metadata_id = ${fid:-0} LIMIT 1")
+sql "INSERT INTO {prefix}koreader_sync_progress (user_id, document_hash, progress, percentage, device, device_id, updated_at) VALUES ('$USERNAME', '$fhash', '/p', 0.5, 'test', 'test', '2026-01-01 00:00:00')"
+records_for_f() {
+    echo "$(sql "SELECT COUNT(*) FROM {prefix}koreader_metadata WHERE id = ${fid:-0}")/$(sql "SELECT COUNT(*) FROM {prefix}koreader_hash_mapping WHERE metadata_id = ${fid:-0}")/$(sql "SELECT COUNT(*) FROM {prefix}koreader_sync_progress WHERE document_hash = '$fhash'")"
+}
+before=$(records_for_f)
+delete_status=$(curl -s -o /dev/null -w "%{http_code}" -u "$USERNAME:$PASSWORD" -X DELETE "${BASE_URL%/index.php}/remote.php/dav/files/$USERNAME/eBooks/index-f.epub")
+after=$(records_for_f)
+if [[ -n "$fhash" && "$before" == 1/*/1 && "$delete_status" == "204" && "$after" == "0/0/0" ]]; then
+    pass "F: deleting a book removes metadata, hash mappings and sync progress"
+else
+    fail "F: deleting a book removes metadata, hash mappings and sync progress" "status=$delete_status metadata/mappings/progress before=$before after=$after"
+fi
+sql "DELETE FROM {prefix}koreader_sync_progress WHERE document_hash = '$fhash'"
 
 echo
 echo -e "Indexing suite: \033[0;32m${PASS} PASS\033[0m, \033[0;31m${FAIL} FAIL\033[0m, \033[1;33m${WARN} WARN\033[0m"

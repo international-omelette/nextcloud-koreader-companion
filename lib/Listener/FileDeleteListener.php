@@ -2,6 +2,7 @@
 namespace OCA\KoreaderCompanion\Listener;
 
 use OCA\KoreaderCompanion\Service\BookService;
+use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
 use OCP\Files\Events\Node\NodeDeletedEvent;
@@ -133,7 +134,7 @@ class FileDeleteListener implements IEventListener {
                 'user' => $userId
             ]);
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             $this->db->rollBack();
             $this->logger->error('Failed to cleanup references for deleted file', [
                 'file_path' => $filePath,
@@ -196,7 +197,7 @@ class FileDeleteListener implements IEventListener {
             $qb = $this->db->getQueryBuilder();
             $affectedRows = $qb->delete('koreader_sync_progress')
                ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
-               ->andWhere($qb->expr()->in('document_hash', $qb->createNamedParameter($documentHashes, \OCP\DB\IQueryBuilder::PARAM_STR_ARRAY)))
+               ->andWhere($qb->expr()->in('document_hash', $qb->createNamedParameter($documentHashes, IQueryBuilder::PARAM_STR_ARRAY)))
                ->executeStatement();
 
             return $affectedRows;
