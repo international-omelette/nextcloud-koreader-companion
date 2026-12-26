@@ -31,23 +31,42 @@ Create an intelligent draft GitHub release for the KOReader Companion Nextcloud 
    - Update the changelog in CHANGELOG.md. use the keepachangelog syntax!
 
 5. **Regenerate App Integrity Signature:**
-   - **CRITICAL:** Run `./test_scripts/reset_and_deploy.sh` first to ensure container has latest code
-   - Copy certificates to container: `docker cp certificates/koreader_companion.key koreader-companion-app-1:/tmp/ && docker cp certificates/koreader_companion.crt koreader-companion-app-1:/tmp/`
-   - Fix permissions: `docker compose exec app chown www-data:www-data /tmp/koreader_companion.key /tmp/koreader_companion.crt`
-   - Sign the app: `docker compose exec -u www-data app php occ integrity:sign-app --path=/var/www/html/apps/koreader_companion --privateKey=/tmp/koreader_companion.key --certificate=/tmp/koreader_companion.crt`
-   - Copy signature back: `docker cp koreader-companion-app-1:/var/www/html/apps/koreader_companion/appinfo/signature.json ./appinfo/`
+   - Needs `certificates/koreader_companion.{key,crt}` (git-ignored, maintainer's machine only). Without them, stop and hand over to the maintainer.
+   - Finish info.xml, CHANGELOG.md and all app code first. They are signed, so any later change invalidates the signature.
+   - Use the Composer version pinned in `.github/workflows/release.yml`; other versions can generate different files in `vendor/composer/`.
+   - Sign the built tarball's contents, not the working tree. Any Nextcloud `occ` works; this uses the one from `./test_scripts/bootstrap_test_env.sh`:
+     ```bash
+     TESTENV="${KOREADER_TESTENV:-$HOME/.koreader-testenv}"
+     make appstore
+     mkdir -p build/sign
+     tar -xzf build/artifacts/appstore/koreader_companion.tar.gz -C build/sign
+     "$TESTENV/php/php" "$TESTENV/nextcloud/occ" integrity:sign-app \
+       --path="$PWD/build/sign/koreader_companion" \
+       --privateKey="$PWD/certificates/koreader_companion.key" \
+       --certificate="$PWD/certificates/koreader_companion.crt"
+     cp build/sign/koreader_companion/appinfo/signature.json appinfo/
+     make appstore && make verify
+     ```
+   - `make verify` must pass. It lists every file that differs from `signature.json`.
 
 6. **Commit All Changes:**
    - Bundle all changes (info.xml, CHANGELOG.md, signature.json) in a single chore commit
    - Add all infrastructure changes to this commit (like updated to @AGENTS.md etc.)
    - Commit message: "chore: prepare release vX.Y.Z"
-   - Push changes to remote
+   - Run `make appstore && make verify` again after committing
+   - Push changes to remote `main`
 
 7. **Create Draft:**
    - Create draft release with generated changelog (omit all references to claude code!)
-   - Use tag format vX.Y.Z
+   - Use tag format vX.Y.Z, targeting the release commit on `main`
    - **Do not use emojis** in release notes - keep formatting clean and professional
    - The release title should have this format: "vx.x.x"
+
+8. **Publish (only when the maintainer asks):**
+   - Publishing the draft triggers `.github/workflows/release.yml`, which builds the tarball, runs `make verify`, attaches the tarball to the release and uploads it to the Nextcloud app store.
+   - The workflow runs from the tagged commit, so fixes to it must be in that commit.
+   - If the workflow fails, the release stays public without a tarball. Fix it before announcing the release.
+   - Confirm the workflow succeeded: `gh run list --workflow release.yml -L 1`
 
 **Arguments:**
 - $ARGUMENTS: Optional version override

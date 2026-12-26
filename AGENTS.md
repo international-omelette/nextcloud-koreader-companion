@@ -7,7 +7,7 @@ Prioritize substance, clarity, and depth. Challenge all my proposals, designs, a
 
 **What**: Nextcloud app providing OPDS 1.2 library + KOReader sync API
 **Stack**: PHP 8.1+ (floor set by NC 30; NC 34 needs 8.2+; composer.json declares >=8.0), Nextcloud 30-34, native NC APIs (IRootFolder, IConfig, IUserSession)
-**Version**: 1.3.0 (Oct 2026)
+**Version**: 1.3.1 (Dec 2026)
 **Repo**: https://github.com/international-omelette/nextcloud-koreader-companion
 
 **Core capabilities**:
@@ -117,7 +117,14 @@ css/books.css       # Nextcloud-style responsive design
 **Critical paths**:
 - OPDS feed: `https://nc.example.com/apps/koreader_companion/opds`
 - Sync API: `https://nc.example.com/apps/koreader_companion/sync/*`
-- Signing certs: `~/.nextcloud/certificates/`
+- Signing certs: `certificates/` (git-ignored, maintainer's machine only)
+
+## Release
+
+Follow `.claude/commands/draft-release.md`. Key rules:
+- `appinfo/signature.json` covers every shipped file, including `vendor/`, `info.xml` and `CHANGELOG.md`. Re-sign after any change to them.
+- `make appstore && make verify` must pass before publishing; CI runs the same check before uploading.
+- Publishing a GitHub release uploads the app to the Nextcloud app store. Pushing to `main` does not.
 
 ## Local Test Environment (no Docker / no root)
 
@@ -295,4 +302,4 @@ Before implementing, ask:
 If any answer is "no" or "uncertain", propose alternatives.
 
 ---
-*Last Updated: 2026-10-18 | v1.3.0*
+*Last Updated: 2026-12-26 | v1.3.1*

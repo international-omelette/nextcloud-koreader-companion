@@ -18,9 +18,9 @@ Examples:
 - `/commit metadata-extraction` - commit metadata handling changes
 - `/commit` - commit all changed files (analyze and determine appropriate grouping)
 
-## Automated Versioning Conventions
+## Versioning Conventions
 
-The repository uses automated semantic versioning based on commit messages:
+`/draft-release` derives the semantic version from commit messages:
 
 ### Commit Message Format
 ```
@@ -55,11 +55,9 @@ Check all added comments if they are redundant (if the code is self explanatory)
 - Keep first line under 50 characters
 - Reference issues with #123 format if applicable
 
-### Automated Release Process
-- Pushes to main/master trigger version calculation
-- GitHub releases are created automatically
-- Tarballs are built and attached to releases
-- Version in info.xml is updated automatically
+### Releases
+- Pushing to main does not create a release or bump the version
+- Follow `/draft-release` to version, sign and release
 
 ### After committing
 - Launch a subagent to update @AGENTS.md
