@@ -6,6 +6,7 @@ use OCP\Files\Node;
 use OCP\IConfig;
 use OCP\IUserSession;
 use OCP\IDBConnection;
+use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\AppFramework\Http\StreamResponse;
 use OCP\AppFramework\Http\DataResponse;
 use Psr\Log\LoggerInterface;
@@ -530,9 +531,6 @@ class BookService {
                 'failed_at' => $row['failed_at'] ?? null
             ];
             
-            // Add sync progress if available
-            $this->addSyncProgressToMetadata($file, $book);
-
             return $book;
 
         } catch (\Exception $e) {
@@ -649,126 +647,57 @@ class BookService {
     }
 
     /**
-     * Add KOReader sync progress information to book metadata
+     * Set each book's 'progress' to its most recent KOReader sync position, or null.
      */
-    private function addSyncProgressToMetadata(Node $file, &$metadata) {
-        try {
-            $user = $this->userSession->getUser();
-            $userId = null;
-            
-            if ($user) {
-                $userId = $user->getUID();
-            } else {
-                // For API calls, try to extract user from file path
-                $filePath = $file->getPath();
-                if (preg_match('/^\/([^\/]+)\/files\//', $filePath, $matches)) {
-                    $userId = $matches[1];
-                } else {
-                    return;
-                }
-            }
+    public function addReadingProgress(array $books, string $userId): array {
+        $progressByFileId = $this->loadLatestProgressByFileId(array_column($books, 'id'), $userId);
 
-            // Get all document hashes for this file from hash mappings
-            $documentHashes = $this->getDocumentHashesForFile($file->getId(), $userId);
-            
-            if (empty($documentHashes)) {
-                $metadata['progress'] = null;
-                return;
-            }
-
-            // Find the most recent sync progress for any of the document hashes
-            $progress = $this->getMostRecentSyncProgress($documentHashes, $userId);
-            
-            if ($progress) {
-                $metadata['progress'] = [
-                    'percentage' => floatval($progress['percentage'] ?? 0) * 100,
-                    'device' => $progress['device'] ?? 'Unknown',
-                    'device_id' => $progress['device_id'] ?? '',
-                    'updated_at' => $progress['updated_at'] ?? '',
-                    'progress_data' => $progress['progress'] ?? ''
-                ];
-            } else {
-                $metadata['progress'] = null;
-            }
-
-        } catch (\Exception $e) {
-            $this->logger->error('Failed to add sync progress for file', [
-                'file_path' => $file->getPath(),
-                'exception' => $e
-            ]);
-            $metadata['progress'] = null;
+        foreach ($books as &$book) {
+            $book['progress'] = $progressByFileId[(int)$book['id']] ?? null;
         }
+        unset($book);
+
+        return $books;
     }
 
-    /**
-     * Get all document hashes associated with a file
-     */
-    private function getDocumentHashesForFile(int $fileId, string $userId): array {
-        try {
-            // First get the metadata ID for this file
-            $qb = $this->db->getQueryBuilder();
-            $result = $qb->select('id')
-                ->from('koreader_metadata')
-                ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
-                ->andWhere($qb->expr()->eq('file_id', $qb->createNamedParameter($fileId)))
-                ->executeQuery();
-
-            $metadataId = $result->fetchOne();
-            $result->closeCursor();
-
-            if (!$metadataId) {
-                return [];
-            }
-
-            // Now get all document hashes for this metadata
-            $qb = $this->db->getQueryBuilder();
-            $result = $qb->select('document_hash')
-                ->from('koreader_hash_mapping')
-                ->where($qb->expr()->eq('metadata_id', $qb->createNamedParameter($metadataId)))
-                ->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
-                ->executeQuery();
-
-            $hashes = [];
-            while ($row = $result->fetch()) {
-                $hashes[] = $row['document_hash'];
-            }
-            $result->closeCursor();
-
-            return $hashes;
-        } catch (\Exception $e) {
-            $this->logger->error('Failed to get document hashes for file', [
-                'file_id' => $fileId,
-                'exception' => $e
-            ]);
+    private function loadLatestProgressByFileId(array $fileIds, string $userId): array {
+        if (empty($fileIds)) {
             return [];
         }
-    }
-
-    /**
-     * Get the most recent sync progress for a set of document hashes
-     */
-    private function getMostRecentSyncProgress(array $documentHashes, string $userId): ?array {
-        if (empty($documentHashes)) {
-            return null;
-        }
 
         try {
             $qb = $this->db->getQueryBuilder();
-            $result = $qb->select('*')
-                ->from('koreader_sync_progress')
-                ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
-                ->andWhere($qb->expr()->in('document_hash', $qb->createNamedParameter($documentHashes, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY)))
-                ->orderBy('updated_at', 'DESC')
-                ->setMaxResults(1)
+            $result = $qb->select('em.file_id', 'sp.progress', 'sp.percentage', 'sp.device', 'sp.device_id', 'sp.updated_at')
+                ->from('koreader_metadata', 'em')
+                ->innerJoin('em', 'koreader_hash_mapping', 'hm', $qb->expr()->andX(
+                    $qb->expr()->eq('hm.metadata_id', 'em.id'),
+                    $qb->expr()->eq('hm.user_id', 'em.user_id')
+                ))
+                ->innerJoin('hm', 'koreader_sync_progress', 'sp', $qb->expr()->andX(
+                    $qb->expr()->eq('sp.user_id', 'hm.user_id'),
+                    $qb->expr()->eq('sp.document_hash', 'hm.document_hash')
+                ))
+                ->where($qb->expr()->eq('em.user_id', $qb->createNamedParameter($userId)))
+                ->andWhere($qb->expr()->in('em.file_id', $qb->createNamedParameter($fileIds, IQueryBuilder::PARAM_INT_ARRAY)))
+                ->orderBy('sp.updated_at', 'DESC')
                 ->executeQuery();
 
-            $progress = $result->fetch();
+            $progressByFileId = [];
+            while ($row = $result->fetch()) {
+                $progressByFileId[(int)$row['file_id']] ??= [
+                    'percentage' => floatval($row['percentage'] ?? 0) * 100,
+                    'device' => $row['device'] ?? 'Unknown',
+                    'device_id' => $row['device_id'] ?? '',
+                    'updated_at' => $row['updated_at'] ?? '',
+                    'progress_data' => $row['progress'] ?? ''
+                ];
+            }
             $result->closeCursor();
 
-            return $progress ?: null;
+            return $progressByFileId;
         } catch (\Exception $e) {
-            $this->logger->error('Failed to get sync progress for hashes', ['exception' => $e]);
-            return null;
+            $this->logger->error('Failed to load reading progress', ['exception' => $e]);
+            return [];
         }
     }
 

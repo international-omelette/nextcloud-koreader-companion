@@ -81,10 +81,13 @@ class PageController extends Controller {
             } else {
                 $books = $this->bookService->searchBooks($query, $page, $perPage);
             }
-            return new JSONResponse($books);
+            return new JSONResponse($user ? $this->bookService->addReadingProgress($books, $user->getUID()) : []);
         }
 
         $books = $this->bookService->getBooks($page, $perPage, 'title');
+        if ($user) {
+            $books = $this->bookService->addReadingProgress($books, $user->getUID());
+        }
 
         $baseUrl = $this->urlGenerator->getAbsoluteURL($this->urlGenerator->getWebroot());
         $opdsUrl = $baseUrl . 'apps/koreader_companion/opds';
